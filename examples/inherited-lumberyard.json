@@ -1,0 +1,861 @@
+[
+ {
+  "id": "wf01",
+  "name": "PO intake: Gmail \u2192 Sheets",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-1",
+    "name": "Gmail Trigger",
+    "type": "n8n-nodes-base.gmailTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "filters": {
+      "labelIds": [
+       "Label_PO"
+      ]
+     },
+     "pollTimes": {
+      "item": [
+       {
+        "mode": "everyX",
+        "value": 5,
+        "unit": "minutes"
+       }
+      ]
+     }
+    },
+    "credentials": {
+     "gmailOAuth2": {
+      "id": "cr01",
+      "name": "Gmail - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-2",
+    "name": "Extract PO (Gemini)",
+    "type": "@n8n/n8n-nodes-langchain.googleGemini",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "modelId": {
+      "__rl": true,
+      "value": "models/gemini-2.5-flash",
+      "mode": "list"
+     }
+    },
+    "credentials": {
+     "googlePalmApi": {
+      "id": "cr04",
+      "name": "Gemini - personal key (mike)"
+     }
+    }
+   },
+   {
+    "id": "node-3",
+    "name": "Only real POs",
+    "type": "n8n-nodes-base.filter",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {}
+   },
+   {
+    "id": "node-4",
+    "name": "Append to POs sheet",
+    "type": "n8n-nodes-base.googleSheets",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "append",
+     "documentId": {
+      "__rl": true,
+      "value": "1AbCfakeSheetId",
+      "mode": "id",
+      "cachedResultName": "Open POs 2026"
+     },
+     "sheetName": {
+      "__rl": true,
+      "value": "gid=0",
+      "mode": "list",
+      "cachedResultName": "Documents"
+     }
+    },
+    "credentials": {
+     "googleSheetsOAuth2Api": {
+      "id": "cr02",
+      "name": "Google Sheets - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-5",
+    "name": "Note",
+    "type": "n8n-nodes-base.stickyNote",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "content": "## PO intake\nLabel incoming POs `PO` in Gmail. Lines go to the Lines tab (TODO)."
+    }
+   }
+  ],
+  "connections": {
+   "Gmail Trigger": {
+    "main": [
+     [
+      {
+       "node": "Extract PO (Gemini)",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Extract PO (Gemini)": {
+    "main": [
+     [
+      {
+       "node": "Only real POs",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Only real POs": {
+    "main": [
+     [
+      {
+       "node": "Append to POs sheet",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "errorWorkflow": "wf06",
+   "timezone": "America/Chicago"
+  },
+  "tags": [
+   {
+    "name": "orders"
+   }
+  ]
+ },
+ {
+  "id": "wf02",
+  "name": "Website quote requests \u2192 Slack",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-6",
+    "name": "Quote form webhook",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "quote-request"
+    }
+   },
+   {
+    "id": "node-7",
+    "name": "Post to #quotes",
+    "type": "n8n-nodes-base.slack",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "post",
+     "channelId": {
+      "__rl": true,
+      "value": "C0FAKE",
+      "mode": "list",
+      "cachedResultName": "#quotes"
+     }
+    },
+    "credentials": {
+     "slackApi": {
+      "id": "cr03",
+      "name": "Slack bot (yard-ops)"
+     }
+    }
+   },
+   {
+    "id": "node-8",
+    "name": "Log quote",
+    "type": "n8n-nodes-base.googleSheets",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "append",
+     "documentId": {
+      "__rl": true,
+      "value": "1QfakeQuotes",
+      "mode": "id",
+      "cachedResultName": "Quote log"
+     }
+    },
+    "credentials": {
+     "googleSheetsOAuth2Api": {
+      "id": "cr02",
+      "name": "Google Sheets - mike@oldagency.example"
+     }
+    },
+    "onError": "continueRegularOutput"
+   }
+  ],
+  "connections": {
+   "Quote form webhook": {
+    "main": [
+     [
+      {
+       "node": "Post to #quotes",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Post to #quotes": {
+    "main": [
+     [
+      {
+       "node": "Log quote",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {}
+ },
+ {
+  "id": "wf03",
+  "name": "Overdue invoice reminders",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-9",
+    "name": "Every weekday 7am",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "cronExpression",
+        "expression": "0 7 * * 1-5"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "node-10",
+    "name": "Overdue invoices",
+    "type": "n8n-nodes-base.quickbooks",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "resource": "invoice",
+     "operation": "getAll"
+    },
+    "credentials": {
+     "quickBooksOAuth2Api": {
+      "id": "cr06",
+      "name": "QuickBooks - office@yard"
+     }
+    }
+   },
+   {
+    "id": "node-11",
+    "name": "More than 30 days?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {}
+   },
+   {
+    "id": "node-12",
+    "name": "Send reminder",
+    "type": "n8n-nodes-base.gmail",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "send",
+     "sendTo": "={{ $json.BillEmail.Address }}"
+    },
+    "credentials": {
+     "gmailOAuth2": {
+      "id": "cr01",
+      "name": "Gmail - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-13",
+    "name": "Mark reminded",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "https://hooks.yard-crm.example/api/reminded",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Authorization",
+        "value": "Bearer sk-proj-DEMOnotArealKEY0000000000000000000000"
+       }
+      ]
+     },
+     "options": {}
+    }
+   }
+  ],
+  "connections": {
+   "Every weekday 7am": {
+    "main": [
+     [
+      {
+       "node": "Overdue invoices",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Overdue invoices": {
+    "main": [
+     [
+      {
+       "node": "More than 30 days?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "More than 30 days?": {
+    "main": [
+     [
+      {
+       "node": "Send reminder",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Send reminder": {
+    "main": [
+     [
+      {
+       "node": "Mark reminded",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "timezone": "America/Chicago"
+  }
+ },
+ {
+  "id": "wf04",
+  "name": "Delivery-day SMS to customers",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-14",
+    "name": "Daily 5:30am",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "triggerAtHour": 5,
+        "triggerAtMinute": 30
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "node-15",
+    "name": "Today's deliveries",
+    "type": "n8n-nodes-base.googleSheets",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "read",
+     "documentId": {
+      "__rl": true,
+      "value": "1DfakeDeliveries",
+      "mode": "id",
+      "cachedResultName": "Delivery board"
+     }
+    },
+    "credentials": {
+     "googleSheetsOAuth2Api": {
+      "id": "cr02",
+      "name": "Google Sheets - mike@oldagency.example"
+     }
+    },
+    "alwaysOutputData": true
+   },
+   {
+    "id": "node-16",
+    "name": "Text the customer",
+    "type": "n8n-nodes-base.twilio",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "send",
+     "to": "={{ $json.phone }}"
+    },
+    "credentials": {
+     "twilioApi": {
+      "id": "cr05",
+      "name": "Twilio main"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Daily 5:30am": {
+    "main": [
+     [
+      {
+       "node": "Today's deliveries",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Today's deliveries": {
+    "main": [
+     [
+      {
+       "node": "Text the customer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {}
+ },
+ {
+  "id": "wf05",
+  "name": "AI inbox triage (drafts replies)",
+  "active": false,
+  "nodes": [
+   {
+    "id": "node-17",
+    "name": "Gmail Trigger",
+    "type": "n8n-nodes-base.gmailTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "pollTimes": {
+      "item": [
+       {
+        "mode": "everyMinute"
+       }
+      ]
+     }
+    },
+    "credentials": {
+     "gmailOAuth2": {
+      "id": "cr01",
+      "name": "Gmail - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-18",
+    "name": "Triage agent",
+    "type": "@n8n/n8n-nodes-langchain.agent",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "text": "={{ $json.snippet }}"
+    }
+   },
+   {
+    "id": "node-19",
+    "name": "Gemini Chat Model",
+    "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "modelName": "models/gemini-2.5-flash"
+    },
+    "credentials": {
+     "googlePalmApi": {
+      "id": "cr04",
+      "name": "Gemini - personal key (mike)"
+     }
+    }
+   },
+   {
+    "id": "node-20",
+    "name": "Look up order",
+    "type": "n8n-nodes-base.googleSheetsTool",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "read"
+    },
+    "credentials": {
+     "googleSheetsOAuth2Api": {
+      "id": "cr02",
+      "name": "Google Sheets - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-21",
+    "name": "Draft reply",
+    "type": "n8n-nodes-base.gmail",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "reply"
+    },
+    "credentials": {
+     "gmailOAuth2": {
+      "id": "cr01",
+      "name": "Gmail - mike@oldagency.example"
+     }
+    }
+   },
+   {
+    "id": "node-22",
+    "name": "Call pricing sub-flow",
+    "type": "n8n-nodes-base.executeWorkflow",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "workflowId": {
+      "__rl": true,
+      "value": "wf99",
+      "mode": "list",
+      "cachedResultName": "Price lookup (old)"
+     }
+    },
+    "disabled": true
+   }
+  ],
+  "connections": {
+   "Gmail Trigger": {
+    "main": [
+     [
+      {
+       "node": "Triage agent",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Triage agent": {
+    "main": [
+     [
+      {
+       "node": "Draft reply",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Gemini Chat Model": {
+    "ai_languageModel": [
+     [
+      {
+       "node": "Triage agent",
+       "type": "ai_languageModel",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Look up order": {
+    "ai_tool": [
+     [
+      {
+       "node": "Triage agent",
+       "type": "ai_tool",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {},
+  "pinData": {
+   "Gmail Trigger": [
+    {
+     "json": {
+      "from": "customer@example.com",
+      "snippet": "where is my order"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "wf06",
+  "name": "Error handler \u2192 Slack",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-23",
+    "name": "Error Trigger",
+    "type": "n8n-nodes-base.errorTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {}
+   },
+   {
+    "id": "node-24",
+    "name": "Alert #ops",
+    "type": "n8n-nodes-base.slack",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "operation": "post",
+     "channelId": {
+      "__rl": true,
+      "value": "C0OPS",
+      "mode": "list",
+      "cachedResultName": "#ops-alerts"
+     }
+    },
+    "credentials": {
+     "slackApi": {
+      "id": "cr03",
+      "name": "Slack bot (yard-ops)"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Error Trigger": {
+    "main": [
+     [
+      {
+       "node": "Alert #ops",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {}
+ },
+ {
+  "id": "wf07",
+  "name": "Weekly stock report",
+  "active": true,
+  "nodes": [
+   {
+    "id": "node-25",
+    "name": "Mondays 6am",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "weeks",
+        "triggerAtDay": [
+         1
+        ],
+        "triggerAtHour": 6
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "node-26",
+    "name": "Fetch stock levels",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "url": "https://erp.yard.example/api/stock",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "retryOnFail": true
+   },
+   {
+    "id": "node-27",
+    "name": "Summarise",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "jsCode": "return items;"
+    }
+   },
+   {
+    "id": "node-28",
+    "name": "Email the owner",
+    "type": "n8n-nodes-base.emailSend",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "toEmail": "owner@yard.example"
+    },
+    "credentials": {
+     "smtp": {
+      "id": "cr07",
+      "name": "SMTP office"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Mondays 6am": {
+    "main": [
+     [
+      {
+       "node": "Fetch stock levels",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Fetch stock levels": {
+    "main": [
+     [
+      {
+       "node": "Summarise",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Summarise": {
+    "main": [
+     [
+      {
+       "node": "Email the owner",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "errorWorkflow": "wf06"
+  }
+ }
+]

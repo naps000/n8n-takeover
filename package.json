@@ -1,0 +1,10 @@
+{
+  "name": "n8n-takeover",
+  "version": "0.1.0",
+  "description": "Turn n8n workflow exports into a takeover / handoff report: credentials and what breaks if one is revoked, schedules in plain English, public webhooks, silent-failure risks. Runs locally, no API key.",
+  "type": "module",
+  "bin": { "n8n-takeover": "src/cli.js" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}
