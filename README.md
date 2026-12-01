@@ -27,7 +27,7 @@ Everything runs locally. The web version is a static page: no upload, no API key
 ## Use it
 
 ### In the browser
-Open the hosted page (or `index.html` from a local clone served over http), drop your `.json` files, and click **Download report**. There's a **Try a sample** button that loads a made-up lumber-yard instance so you can see the output first.
+Open **https://naps000.github.io/n8n-takeover/** (or `index.html` from a local clone served over http), drop your `.json` files, and click **Download report**. There's a **Try a sample** button that loads a made-up lumber-yard instance so you can see the output first.
 
 ```bash
 git clone https://github.com/naps000/n8n-takeover && cd n8n-takeover
