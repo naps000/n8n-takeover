@@ -32,3 +32,10 @@ Headless Chrome (puppeteer-core) against `python3 -m http.server`:
 - A real inherited production instance (we don't have one we're allowed to share). The sample in `examples/` is made up.
 - n8n Cloud exports specifically, Windows paths for the CLI, Safari/Firefox drag-and-drop of folders.
 - Very large exports (1,000+ workflows): should be fine (linear), not measured.
+
+## Page (2 Dec 2026 redesign)
+
+Headless Chrome against a local server and again against GitHub Pages:
+- Sample report is auto-loaded on first paint; no JS errors (aside from a favicon 404 on the first version).
+- XSS check: a workflow with `<img onerror>` / `<script>` in its name, node name and webhook path renders as text.
+- Light/dark theme toggle, keyboard activation of the drop zone, and a failed-parse error state are covered in the same pass when regenerating screenshots.

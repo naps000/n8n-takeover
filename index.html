@@ -4,77 +4,258 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<title>n8n-takeover: inherited n8n workflows, explained</title>
-<meta name="description" content="Drop in n8n workflow exports and get a takeover report: which credentials break what, schedules in plain English, public webhooks and silent-failure risks. Runs in your browser.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<title>n8n-takeover</title>
+<meta name="description" content="Drop in an n8n workflow export and see which credentials break what. Runs in your browser. Nothing is uploaded.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
 <style>
-  :root { --bg:#0f1115; --panel:#171a21; --line:#272b35; --text:#e6e8ee; --muted:#9aa3b2; --accent:#ff6d5a; --high:#ff5c5c; --med:#ffa94d; --low:#ffd43b; --ok:#51cf66; }
+  @font-face {
+    font-family: Inter;
+    src: url("fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+    font-style: normal;
+  }
+
+  :root {
+    --bg: #0b0c0e;
+    --surface: #141518;
+    --line: #2a2c31;
+    --text: #ececec;
+    --muted: #9b9ea6;
+    --primary: #f3f3f3;
+    --primary-fg: #111;
+    --high: #e03e3e;
+    --med: #d97706;
+    --low: #ca8a04;
+    --ok: #3d9a5a;
+    --focus: #ececec;
+    --danger-bg: #2a1212;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f6f6f4;
+      --surface: #fff;
+      --line: #e2e2dc;
+      --text: #171717;
+      --muted: #4a4d55;
+      --primary: #171717;
+      --primary-fg: #fff;
+      --high: #c01515;
+      --med: #9a4e00;
+      --low: #854d0e;
+      --ok: #177245;
+      --focus: #171717;
+      --danger-bg: #fdecec;
+    }
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f6f6f4;
+    --surface: #fff;
+    --line: #e2e2dc;
+    --text: #171717;
+    --muted: #4a4d55;
+    --primary: #171717;
+    --primary-fg: #fff;
+    --high: #c01515;
+    --med: #9a4e00;
+    --low: #854d0e;
+    --ok: #177245;
+    --focus: #171717;
+    --danger-bg: #fdecec;
+  }
+
   * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 80px; }
-  h1 { font-size: 26px; margin: 0 0 4px; } h1 span { color: var(--accent); }
-  h2 { font-size: 18px; margin: 30px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }
-  h3 { font-size: 16px; margin: 0 0 6px; }
-  .muted { color: var(--muted); } .small { font-size: 13px; }
-  #drop { margin-top: 18px; border: 2px dashed var(--line); border-radius: 12px; padding: 34px; text-align:center; background: var(--panel); cursor:pointer; }
-  #drop.over { border-color: var(--accent); }
-  button { background: var(--accent); color:#fff; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; font-size:14px; }
-  button.ghost { background: transparent; color: var(--text); border:1px solid var(--line); }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  textarea { width:100%; min-height:90px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font-family: ui-monospace, monospace; font-size:12px; }
-  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:10px; margin-top: 16px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
-  .card b { font-size: 22px; display:block; }
-  table { width:100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight:600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
-  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); margin: 1px 2px; }
-  .sev-high { color: var(--high); } .sev-medium { color: var(--med); } .sev-low { color: var(--low); } .sev-info { color: var(--muted); }
-  .wf { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin: 10px 0; }
-  .wf ul { margin: 6px 0 0; padding-left: 18px; }
-  .risk { margin: 6px 0; }
-  code { background:#0b0d11; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  .hidden { display:none; }
-  .warn { color: var(--med); }
-  footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
-  a { color: #8fb8ff; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    font-feature-settings: "cv01", "ss03";
+    font-variation-settings: "opsz" auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:hover { color: var(--muted); }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px 72px; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 0 20px; border-bottom: 1px solid var(--line);
+  }
+  .mark { font-weight: 550; font-size: 14px; letter-spacing: -0.02em; text-decoration: none; }
+  .mark:hover { color: inherit; }
+  nav { display: flex; gap: 16px; align-items: center; }
+  nav button, nav a { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; }
+  nav button:hover, nav a:hover { color: var(--text); }
+
+  .lede {
+    margin: 28px 0 18px; max-width: 36rem;
+    font-size: 26px; font-weight: 500; line-height: 1.2; letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+  @media (max-width: 640px) { .lede { font-size: 22px; margin-top: 22px; } }
+
+  #drop {
+    border: 1px dashed var(--line);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 22px 20px;
+    cursor: pointer;
+  }
+  #drop.over { border-color: var(--text); }
+  #drop:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #drop .hint { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+  #drop code { font-family: var(--mono); font-size: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  button.btn {
+    font: inherit; font-size: 13px; font-weight: 550; line-height: 1;
+    padding: 8px 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid transparent; background: var(--primary); color: var(--primary-fg);
+  }
+  button.btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+  button.btn:disabled { opacity: 0.55; cursor: default; }
+
+  .limit { margin: 12px 0 0; font-size: 13px; color: var(--muted); max-width: 40rem; }
+
+  #status { margin: 12px 0 0; font-size: 13px; color: var(--muted); min-height: 1.2em; }
+  #status.is-busy { color: var(--text); }
+  #status[data-kind="error"], #msg[data-kind="error"] {
+    color: var(--high);
+    background: var(--danger-bg);
+    border: 1px solid var(--high);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  #msg:empty { display: none; }
+  #msg { margin: 12px 0 0; font-size: 13px; }
+
+  #out { margin-top: 36px; }
+  .toolbar {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    align-items: baseline; margin-bottom: 14px;
+  }
+  #srcinfo { font-size: 13px; color: var(--muted); }
+  #summary {
+    font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    color: var(--muted); margin: 0 0 28px; letter-spacing: 0;
+  }
+  #summary b { color: var(--text); font-weight: 550; }
+  #summary .sev-high { color: var(--high); } #summary .sev-medium { color: var(--med); }
+
+  .label {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  }
+  section.block { margin: 0 0 32px; }
+  .scroll { overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  .pill {
+    display: inline-block; font-family: var(--mono); font-size: 11px;
+    padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px;
+  }
+  .pill.on { color: var(--ok); }
+  .sev-high { color: var(--high); } .sev-medium { color: var(--med); }
+  .sev-low { color: var(--low); } .sev-info { color: var(--muted); }
+
+  .wf { border-top: 1px solid var(--line); padding: 16px 0; }
+  .wf:first-child { border-top: 0; padding-top: 0; }
+  .wf h3 { font-size: 15px; font-weight: 550; letter-spacing: -0.01em; margin: 0 0 8px; }
+  .wf dl { margin: 0; display: grid; grid-template-columns: 8.5rem 1fr; gap: 4px 12px; font-size: 13px; }
+  .wf dt { color: var(--muted); }
+  .wf dd { margin: 0; }
+  @media (max-width: 640px) { .wf dl { grid-template-columns: 1fr; gap: 0; } .wf dt { margin-top: 8px; } }
+  .risk { margin: 8px 0 0; font-size: 13px; }
+  .risk .tag { font-family: var(--mono); font-size: 11px; margin-right: 6px; }
+
+  .checklist { margin: 0; padding-left: 1.15rem; }
+  .checklist li { margin: 0 0 6px; }
+
+  .hidden { display: none !important; }
+  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  footer p { margin: 0 0 6px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1><span>n8n</span>-takeover</h1>
-  <div class="muted">Inherited someone's n8n workflows? Drop the exports here and get the takeover report: which credentials break what, when everything runs, public URLs, and the spots where a run can go green while doing nothing.</div>
-  <div class="small muted" style="margin-top:6px">Runs entirely in your browser. No upload, no API key, no tracking. <a href="https://github.com/naps000/n8n-takeover">Source on GitHub</a>.</div>
+  <div class="wrap">
+    <header>
+      <a class="mark" href="./">n8n-takeover</a>
+      <nav>
+        <button type="button" id="theme" aria-pressed="false">Light</button>
+        <a href="https://github.com/naps000/n8n-takeover">GitHub</a>
+      </nav>
+    </header>
 
-  <div id="drop" tabindex="0">
-    <div><b>Drop workflow .json files here</b> (one, many, or a whole export folder)</div>
-    <div class="small muted" style="margin:6px 0 12px">n8n editor: ⋯ → Download. Whole instance: <code>n8n export:workflow --all --output=all.json</code></div>
-    <div class="row" style="justify-content:center">
-      <button id="pick">Choose files</button>
-      <button id="sample" class="ghost">Try a sample (fictional lumber yard)</button>
+    <p class="lede">Drop in an n8n export. See which credentials break what.</p>
+
+    <div id="drop" role="button" tabindex="0" aria-label="Drop n8n workflow JSON files here, or press Enter to choose files">
+      <div>Drop workflow JSON here, or choose files</div>
+      <div class="hint">From the editor: ⋯ → Download. Whole instance: <code>n8n export:workflow --all --output=all.json</code></div>
+      <div class="row">
+        <button type="button" class="btn" id="pick">Choose files</button>
+        <button type="button" class="btn ghost" id="sample">Load a sample</button>
+        <input id="file" type="file" accept=".json,application/json" multiple class="hidden">
+      </div>
     </div>
-    <input id="file" type="file" accept=".json,application/json" multiple class="hidden">
+    <details style="margin-top:10px">
+      <summary class="muted" style="font-size:13px;cursor:pointer">Or paste JSON</summary>
+      <textarea id="paste" style="width:100%;min-height:90px;margin-top:8px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px;font-family:var(--mono);font-size:12px" placeholder='{"name": "...", "nodes": [...], "connections": {...}}'></textarea>
+      <button type="button" class="btn ghost" id="go" style="margin-top:8px">Analyze pasted JSON</button>
+    </details>
+    <div id="status" aria-live="polite"></div>
+    <div id="msg" role="alert"></div>
+    <p class="limit">This only reads the export. It cannot see past runs, and it does not know what a successful run means for the business.</p>
+
+    <section id="out" class="hidden">
+      <div class="toolbar">
+        <div id="srcinfo"></div>
+        <div class="row">
+          <button type="button" class="btn" id="dl">Download report</button>
+          <button type="button" class="btn ghost" id="copy">Copy markdown</button>
+        </div>
+      </div>
+      <p id="summary"></p>
+      <section class="block">
+        <h2 class="label">Day-one checklist</h2>
+        <ul class="checklist" id="checklist"></ul>
+      </section>
+      <section class="block">
+        <h2 class="label">Credentials: what breaks if one is revoked</h2>
+        <div class="scroll" id="creds"></div>
+      </section>
+      <section class="block">
+        <h2 class="label">When things run</h2>
+        <div class="scroll" id="sched"></div>
+      </section>
+      <section class="block">
+        <h2 class="label">Workflows</h2>
+        <div id="wfs"></div>
+      </section>
+    </section>
+
+    <footer>
+      <p>MIT. Static analysis only. Secret flags are pattern matches and can be wrong. The bundled sample is fictional.</p>
+      <p>Tested on 99 public n8n templates (1,900 nodes, about 0.1s). See <a href="https://github.com/naps000/n8n-takeover/blob/main/TESTING.md">TESTING.md</a>. Built with AI help.</p>
+    </footer>
   </div>
-  <details style="margin-top:10px"><summary class="small muted">…or paste JSON</summary>
-    <textarea id="paste" placeholder='{"name": "...", "nodes": [...], "connections": {...}}'></textarea>
-    <button id="go" class="ghost" style="margin-top:6px">Analyze pasted JSON</button>
-  </details>
-  <div id="msg" class="small warn" style="margin-top:8px"></div>
-
-  <section id="out" class="hidden">
-    <div class="row" style="margin-top:22px; justify-content:space-between">
-      <div class="small muted" id="srcinfo"></div>
-      <div class="row"><button id="dl">Download report (.md)</button><button id="copy" class="ghost">Copy markdown</button></div>
-    </div>
-    <div class="cards" id="cards"></div>
-    <h2>Day-one checklist</h2><ul id="checklist"></ul>
-    <h2>Credentials: what breaks if one is revoked</h2><div id="creds"></div>
-    <h2>When things run</h2><div id="sched"></div>
-    <h2>Workflows</h2><div id="wfs"></div>
-  </section>
-
-  <footer>Static analysis of the exported JSON only. It can't see execution history, can't know what "working" means for the business, and pattern-matched secrets can be false positives. MIT licensed. Built with AI help, tested on 99 public n8n templates and a made-up sample.</footer>
-</main>
-<script type="module" src="./web/app.js"></script>
+  <script type="module" src="./web/app.js"></script>
 </body>
 </html>

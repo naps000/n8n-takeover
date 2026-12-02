@@ -3,74 +3,144 @@ import { toMarkdown } from '../src/report.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const sevDot = { high: '●', medium: '●', low: '●', info: '○' };
-const status = (a) => (a === true ? '<span class="pill" style="color:var(--ok)">active</span>' : a === false ? '<span class="pill">inactive</span>' : '<span class="pill">unknown</span>');
+const statusPill = (a) => (a === true ? '<span class="pill on">active</span>' : a === false ? '<span class="pill">inactive</span>' : '<span class="pill">unknown</span>');
 let lastMarkdown = '';
 
-async function readFiles(fileList) {
-  const wfs = []; const problems = [];
-  for (const f of fileList) {
-    if (!f.name.toLowerCase().endsWith('.json')) continue;
-    try { const found = extractWorkflows(JSON.parse(await f.text()), f.name); if (!found.length) problems.push(`${f.name}: no workflow inside`); wfs.push(...found); }
-    catch (e) { problems.push(`${f.name}: ${e.message}`); }
-  }
-  run(wfs, problems, `${fileList.length} file(s)`);
+function setStatus(text, kind = '') {
+  const el = $('status');
+  el.textContent = text || '';
+  el.classList.toggle('is-busy', kind === 'busy');
+  if (kind === 'error') { el.dataset.kind = 'error'; } else { delete el.dataset.kind; }
+}
+function setError(text) {
+  const el = $('msg');
+  el.textContent = text || '';
+  if (text) el.dataset.kind = 'error'; else delete el.dataset.kind;
 }
 
-function run(wfs, problems = [], label = '') {
-  $('msg').textContent = problems.join(' · ');
-  if (!wfs.length) { $('msg').textContent = (problems.join(' · ') + ' No n8n workflows found.').trim(); return; }
+async function readFiles(fileList) {
+  const files = [...fileList].filter((f) => f.name.toLowerCase().endsWith('.json'));
+  if (![...fileList].length) { setError('No files dropped.'); return; }
+  if (!files.length) { setError('No .json files in that drop. Export from n8n, or drop a folder of exports.'); return; }
+  setError('');
+  setStatus(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`, 'busy');
+  const wfs = []; const problems = [];
+  for (const f of files) {
+    try {
+      const found = extractWorkflows(JSON.parse(await f.text()), f.name);
+      if (!found.length) problems.push(`${f.name}: no workflow inside`);
+      wfs.push(...found);
+    } catch (e) { problems.push(`${f.name}: ${e.message}`); }
+  }
+  run(wfs, problems, `${files.length} file${files.length === 1 ? '' : 's'}`, { scroll: true });
+}
+
+function run(wfs, problems = [], label = '', { scroll = false } = {}) {
+  if (problems.length && !wfs.length) {
+    setStatus('');
+    setError(problems.join(' · ') + ' No n8n workflows found.');
+    return;
+  }
+  if (problems.length) setError(problems.join(' · ')); else setError('');
+  if (!wfs.length) {
+    setStatus('');
+    setError('No n8n workflows found in that input.');
+    return;
+  }
   const rep = analyzeExport(wfs);
   lastMarkdown = toMarkdown(rep);
   render(rep, label);
+  setStatus(`Loaded ${rep.totals.workflows} workflow${rep.totals.workflows === 1 ? '' : 's'} from ${label}.`, '');
+  if (scroll && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function render(rep, label) {
   $('out').classList.remove('hidden');
-  $('srcinfo').textContent = `Analyzed ${label}: ${rep.totals.workflows} workflow(s)`;
   const t = rep.totals; const rc = rep.riskCounts;
-  $('cards').innerHTML = [
-    ['Workflows', t.workflows], ['Marked active', t.active], ['Credentials', t.credentials],
-    ['Public URLs', rep.webhooks.length], ['High risks', rc.high, 'sev-high'], ['Medium risks', rc.medium, 'sev-medium'],
-  ].map(([k, v, c]) => `<div class="card"><b class="${c || ''}">${v}</b><span class="muted small">${k}</span></div>`).join('');
+  $('srcinfo').textContent = `From ${label}`;
+  $('summary').innerHTML = `<b>${t.workflows}</b> workflow${t.workflows === 1 ? '' : 's'} · <b>${t.active}</b> active · <b>${t.credentials}</b> credential${t.credentials === 1 ? '' : 's'} · <b>${rep.webhooks.length}</b> public URL${rep.webhooks.length === 1 ? '' : 's'} · <span class="sev-high">${rc.high} high</span> · <span class="sev-medium">${rc.medium} medium</span> · ${rc.low} low`;
 
   const noErr = rep.workflows.filter((w) => w.risks.some((r) => r.code === 'no-error-workflow'));
   const secretWfs = rep.workflows.filter((w) => w.secrets.length);
   const open = rep.webhooks.filter((w) => !w.auth || w.auth === 'none');
-  const items = [`Confirm who owns each of the <b>${t.credentials}</b> credentials below, starting with the most shared.`];
-  if (noErr.length) items.push(`<b>${noErr.length}</b> automatic workflow(s) have no error workflow, so failures there are silent.`);
-  if (secretWfs.length) items.push(`Possible hard-coded secrets in: ${secretWfs.map((w) => esc(w.name)).join(', ')}. Move them into credentials and rotate.`);
-  if (open.length) items.push(`<b>${open.length}</b> public URL(s) with no auth.`);
-  if (rep.missingRefs.length) items.push(`<b>${rep.missingRefs.length}</b> reference(s) to workflows not in this export: ${rep.missingRefs.map((m) => `${esc(m.workflow)} → ${esc(m.ref)}`).join('; ')}`);
-  items.push('Write down what a <i>successful</i> run means for each workflow (rows written, emails sent), not just "green".');
+  const items = [`Confirm who owns each of the ${t.credentials} credentials below, starting with the most shared.`];
+  if (noErr.length) items.push(`${noErr.length} automatic workflow(s) have no error workflow, so failures there are silent.`);
+  if (secretWfs.length) items.push(`Possible hard-coded secrets in: ${secretWfs.map((w) => esc(w.name)).join(', ')}. Move them into credentials and rotate them.`);
+  if (open.length) items.push(`${open.length} public URL(s) with no auth.`);
+  if (rep.missingRefs.length) items.push(`${rep.missingRefs.length} reference(s) to workflows not in this export: ${rep.missingRefs.map((m) => `${esc(m.workflow)} → ${esc(m.ref)}`).join('; ')}`);
+  items.push('Write down what a successful run means for each workflow (rows written, emails sent), not just “green”.');
   $('checklist').innerHTML = items.map((i) => `<li>${i}</li>`).join('');
 
-  $('creds').innerHTML = rep.credentials.length ? `<table><tr><th>Credential</th><th>Type</th><th>Workflows that break</th><th>Active</th></tr>${rep.credentials.map((c) => `<tr><td><b>${esc(c.credName)}</b>${c.credId ? `<div class="small muted">${esc(c.credId)}</div>` : ''}</td><td class="small">${esc(c.credType)}</td><td>${c.workflows.map((w) => esc(w.name)).join('<br>')}</td><td>${c.activeCount}/${c.workflows.length}</td></tr>`).join('')}</table>` : '<div class="muted">No credentials referenced.</div>';
+  $('creds').innerHTML = rep.credentials.length
+    ? `<table><thead><tr><th>Credential</th><th>Type</th><th>Workflows that break</th><th>Active</th></tr></thead><tbody>${rep.credentials.map((c) => `<tr><td><b>${esc(c.credName)}</b>${c.credId ? `<div class="muted mono">${esc(c.credId)}</div>` : ''}</td><td class="mono">${esc(c.credType)}</td><td>${c.workflows.map((w) => esc(w.name)).join('<br>')}</td><td class="mono">${c.activeCount}/${c.workflows.length}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">No credentials referenced.</p>';
 
-  const rows = [...rep.schedules.map((s) => `<tr><td>${esc(s.workflow)}</td><td>${esc(s.text)} <span class="small muted">${s.timezone ? esc(s.timezone) : 'instance tz'}</span></td><td>${status(s.active)}</td></tr>`),
-    ...rep.webhooks.map((w) => `<tr><td>${esc(w.workflow)}</td><td><code>${esc(w.text)}</code> ${w.auth && w.auth !== 'none' ? `<span class="pill">auth: ${esc(w.auth)}</span>` : '<span class="pill sev-medium">no auth</span>'}</td><td>${status(w.active)}</td></tr>`)];
-  $('sched').innerHTML = rows.length ? `<table><tr><th>Workflow</th><th>Runs</th><th>Status</th></tr>${rows.join('')}</table>` : '<div class="muted">No schedules or webhooks.</div>';
+  const rows = [
+    ...rep.schedules.map((s) => `<tr><td>${esc(s.workflow)}</td><td>${esc(s.text)} <span class="muted">${s.timezone ? esc(s.timezone) : 'instance tz'}</span></td><td>${statusPill(s.active)}</td></tr>`),
+    ...rep.webhooks.map((w) => `<tr><td>${esc(w.workflow)}</td><td><code>${esc(w.text)}</code> ${w.auth && w.auth !== 'none' ? `<span class="pill">${esc(w.auth)}</span>` : '<span class="pill sev-medium">no auth</span>'}</td><td>${statusPill(w.active)}</td></tr>`),
+  ];
+  $('sched').innerHTML = rows.length
+    ? `<table><thead><tr><th>Workflow</th><th>Runs</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+    : '<p class="muted">No schedules or webhooks.</p>';
 
   $('wfs').innerHTML = rep.workflows.map((w) => {
     const creds = [...new Set(w.credentials.map((c) => c.credName))];
-    const risks = w.risks.map((r) => `<div class="risk"><span class="sev-${r.severity}">${sevDot[r.severity]} ${esc(r.severity)}</span> <b>${esc(r.title)}</b>. <span class="muted">${esc(r.detail)}</span>${r.nodes.length ? ` <span class="small">(${r.nodes.slice(0, 8).map(esc).join(', ')}${r.nodes.length > 8 ? ' …' : ''})</span>` : ''}</div>`).join('');
-    return `<div class="wf"><h3>${esc(w.name)} ${status(w.active)}</h3>
-      <ul class="small">
-        <li><b>Starts:</b> ${w.triggers.length ? w.triggers.map((t) => esc(t.text)).join('; ') : 'no trigger (called or clicked)'}</li>
-        ${rep.calledBy[w.name] ? `<li><b>Called by:</b> ${rep.calledBy[w.name].map(esc).join(', ')}</li>` : ''}
-        <li><b>Writes / sends:</b> ${w.writes.length ? w.writes.map((x) => `${esc(x.node)} <span class="muted">(${esc(shortType(x.type))}${x.op ? ' ' + esc(x.op) : ''}${x.target ? ': ' + esc(x.target) : ''})</span>`).join('; ') : '<span class="muted">nothing detected</span>'}</li>
-        <li><b>Credentials:</b> ${creds.length ? creds.map(esc).join(', ') : 'none'}</li>
-        ${w.aiModels.length ? `<li><b>AI:</b> ${w.aiModels.map((a) => esc(a.node + (a.model ? ` (${a.model})` : ''))).join(', ')}</li>` : ''}
-        <li><b>Error workflow:</b> ${w.isErrorWorkflow ? 'this is one' : w.errorWorkflow ? esc(w.errorWorkflowName || w.errorWorkflow) : '<span class="sev-high">none</span>'}</li>
-      </ul>${risks ? `<div style="margin-top:8px">${risks}</div>` : '<div class="small" style="color:var(--ok);margin-top:8px">No static risks found.</div>'}</div>`;
+    const risks = w.risks.map((r) => `<div class="risk"><span class="tag sev-${r.severity}">${esc(r.severity)}</span><b>${esc(r.title)}</b> <span class="muted">${esc(r.detail)}</span>${r.nodes.length ? ` <span class="muted">(${r.nodes.slice(0, 8).map(esc).join(', ')}${r.nodes.length > 8 ? ' …' : ''})</span>` : ''}</div>`).join('');
+    return `<article class="wf"><h3>${esc(w.name)} ${statusPill(w.active)}</h3>
+      <dl>
+        <dt>Starts</dt><dd>${w.triggers.length ? w.triggers.map((t) => esc(t.text)).join('; ') : 'No trigger (called or clicked)'}</dd>
+        ${rep.calledBy[w.name] ? `<dt>Called by</dt><dd>${rep.calledBy[w.name].map(esc).join(', ')}</dd>` : ''}
+        <dt>Writes / sends</dt><dd>${w.writes.length ? w.writes.map((x) => `${esc(x.node)} <span class="muted">(${esc(shortType(x.type))}${x.op ? ' ' + esc(x.op) : ''}${x.target ? ': ' + esc(x.target) : ''})</span>`).join('; ') : '<span class="muted">Nothing detected</span>'}</dd>
+        <dt>Credentials</dt><dd>${creds.length ? creds.map(esc).join(', ') : 'None'}</dd>
+        ${w.aiModels.length ? `<dt>AI</dt><dd>${w.aiModels.map((a) => esc(a.node + (a.model ? ` (${a.model})` : ''))).join(', ')}</dd>` : ''}
+        <dt>Error workflow</dt><dd>${w.isErrorWorkflow ? 'This is one' : w.errorWorkflow ? esc(w.errorWorkflowName || w.errorWorkflow) : '<span class="sev-high">None</span>'}</dd>
+      </dl>${risks || '<div class="risk muted">No static risks found.</div>'}</article>`;
   }).join('');
-  $('out').scrollIntoView({ behavior: 'smooth' });
 }
+
+async function loadSample({ scroll = false } = {}) {
+  setError('');
+  setStatus('Loading the sample…', 'busy');
+  $('sample').disabled = true;
+  try {
+    const r = await fetch('./examples/inherited-lumberyard.json');
+    if (!r.ok) throw new Error(`Could not load the sample (${r.status})`);
+    run(extractWorkflows(await r.json(), 'sample'), [], 'the fictional sample', { scroll });
+  } catch (e) {
+    setStatus('');
+    setError(`Could not load the sample. ${e.message}. You can still drop your own export.`);
+  } finally {
+    $('sample').disabled = false;
+  }
+}
+
+/* theme */
+const themeBtn = $('theme');
+function systemTheme() { return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
+function applyTheme(mode) {
+  const root = document.documentElement;
+  if (!mode) { delete root.dataset.theme; mode = systemTheme(); }
+  else root.dataset.theme = mode;
+  const next = mode === 'light' ? 'Dark' : 'Light';
+  themeBtn.textContent = next;
+  themeBtn.setAttribute('aria-pressed', mode === 'light' ? 'true' : 'false');
+  themeBtn.setAttribute('aria-label', `Switch to ${next.toLowerCase()} theme`);
+}
+applyTheme(localStorage.getItem('n8n-takeover-theme') || '');
+themeBtn.onclick = () => {
+  const current = document.documentElement.dataset.theme || systemTheme();
+  const next = current === 'light' ? 'dark' : 'light';
+  localStorage.setItem('n8n-takeover-theme', next);
+  applyTheme(next);
+};
 
 const drop = $('drop');
 $('pick').onclick = (e) => { e.stopPropagation(); $('file').click(); };
-drop.onclick = () => $('file').click();
-$('file').onchange = (e) => readFiles([...e.target.files]);
+drop.onclick = (e) => { if (e.target.closest('button')) return; $('file').click(); };
+drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = (e) => readFiles(e.target.files);
 drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = async (e) => {
@@ -85,7 +155,23 @@ drop.ondrop = async (e) => {
   if (entries.length) await Promise.all(entries.map(walk)); else files.push(...e.dataTransfer.files);
   readFiles(files);
 };
-$('go').onclick = () => { try { run(extractWorkflows(JSON.parse($('paste').value), 'pasted'), [], 'pasted JSON'); } catch (e) { $('msg').textContent = `Couldn't parse: ${e.message}`; } };
-$('sample').onclick = async (e) => { e.stopPropagation(); const r = await fetch('./examples/inherited-lumberyard.json'); run(extractWorkflows(await r.json(), 'sample'), [], 'the fictional sample'); };
-$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lastMarkdown], { type: 'text/markdown' })); a.download = 'n8n-takeover-report.md'; a.click(); };
-$('copy').onclick = async () => { await navigator.clipboard.writeText(lastMarkdown); $('copy').textContent = 'Copied'; setTimeout(() => ($('copy').textContent = 'Copy markdown'), 1500); };
+$('go').onclick = () => {
+  const raw = $('paste').value.trim();
+  if (!raw) { setError('Paste a workflow JSON export first.'); return; }
+  try { run(extractWorkflows(JSON.parse(raw), 'pasted'), [], 'pasted JSON', { scroll: true }); }
+  catch (e) { setStatus(''); setError(`Could not parse that JSON. ${e.message}`); }
+};
+$('sample').onclick = (e) => { e.stopPropagation(); loadSample({ scroll: true }); };
+$('dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lastMarkdown], { type: 'text/markdown' }));
+  a.download = 'n8n-takeover-report.md';
+  a.click();
+};
+$('copy').onclick = async () => {
+  await navigator.clipboard.writeText(lastMarkdown);
+  $('copy').textContent = 'Copied';
+  setTimeout(() => { $('copy').textContent = 'Copy markdown'; }, 1500);
+};
+
+loadSample({ scroll: false });
